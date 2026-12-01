@@ -37,13 +37,13 @@ class DataProcessor:
             scopes=['https://www.googleapis.com/auth/spreadsheets.readonly']
         )
         self.service = build('sheets', 'v4', credentials=self.credentials)
-        self.moscow_tz = pytz.timezone(config.REPORT_TIME['TIMEZONE'])
+        self.moscow_tz = pytz.timezone(config.REPORT_TIMEZONE)
 
-    def get_sheet_data(self, sheet_type='SECONDARY'):
+    def get_sheet_data(self):
         """Получение данных из таблицы"""
         try:
-            settings = config.SHEET_SETTINGS[sheet_type]
-            range_name = f"'{settings['NAME']}'!{settings['STRUCTURE']['RANGE']}"
+            settings = config.SECONDARY_SHEET
+            range_name = f"'{settings['NAME']}'!{settings['RANGE']}"
             
             result = self.service.spreadsheets().values().get(
                 spreadsheetId=settings['SPREADSHEET_ID'],
@@ -52,7 +52,7 @@ class DataProcessor:
             
             values = result.get('values', [])
             if not values:
-                logger.warning(f"No data found in {sheet_type} sheet")
+                logger.warning("No data in secondary sheet")
                 return []
             
             return values
@@ -62,10 +62,10 @@ class DataProcessor:
             return []
     
     def generate_secondary_report(self):
-        """Генерация отчета по второй таблице"""
+        """Формирование ежедневного отчёта"""
         try:
-            data = self.get_sheet_data('SECONDARY')
-            logger.info(f"Получены данные из второй таблицы: {len(data) if data else 0} строк")
+            data = self.get_sheet_data()
+            logger.info(f"Получены данные для отчёта: {len(data) if data else 0} строк")
             
             if not data:
                 return {'success': False, 'error': 'No data in secondary sheet'}
@@ -86,7 +86,7 @@ class DataProcessor:
                 logger.error(f"Не найдена колонка с датой {today_str}")
                 return {'success': False, 'error': f'Не найдены данные за {today_str}'}
 
-            structure = config.SHEET_SETTINGS['SECONDARY']['STRUCTURE']
+            structure = config.SECONDARY_SHEET
             idx_project = column_to_index(structure['PROJECT_COLUMN'])
             idx_status = column_to_index(structure['STATUS_COLUMN'])
             idx_volume = column_to_index(structure['VOLUME_COLUMN'])
@@ -154,7 +154,7 @@ class DataProcessor:
 
             return {
                 'success': True,
-                'date': today.strftime(config.SHEET_STRUCTURE['DATE_FORMAT_OUT']),
+                'date': today.strftime('%d.%m.%Y'),
                 'report_date': today.date(),
                 'projects': active_projects,
                 'projects_data': projects_text,

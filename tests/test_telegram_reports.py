@@ -8,7 +8,6 @@ import pytz
 
 # Подставляем значения до импорта config, чтобы тесты не падали без .env
 os.environ.setdefault("BOT_TOKEN", "123456:TESTTOKEN")
-os.environ.setdefault("ADMIN_CHAT_ID", "1")
 os.environ.setdefault("GROUP_CHAT_ID", "-100")
 os.environ.setdefault("SECONDARY_SPREADSHEET_ID", "sheet")
 os.environ.setdefault("CREDENTIALS_FILE", "/tmp/nonexistent.json")
@@ -32,7 +31,7 @@ def make_processor(rows):
     """Собирает DataProcessor без Google-credentials, с готовыми строками листа."""
     processor = DataProcessor.__new__(DataProcessor)
     processor.moscow_tz = __import__("pytz").timezone("Europe/Moscow")
-    processor.get_sheet_data = lambda sheet_type="SECONDARY": rows
+    processor.get_sheet_data = lambda: rows
     return processor
 
 
@@ -72,6 +71,29 @@ class DataProcessorReportTests(unittest.TestCase):
         self.assertEqual(result["projects"][0]["tariff_remaining"], 90)
         self.assertEqual(result["projects"][0]["total_issued"], 10)
         self.assertEqual(result["projects"][1]["today_data"], 0)
+
+    def test_reads_daily_columns_beyond_zz(self):
+        processor = DataProcessor.__new__(DataProcessor)
+        processor.moscow_tz = pytz.timezone("Europe/Moscow")
+        processor.service = MagicMock()
+        get_values = processor.service.spreadsheets.return_value.values.return_value.get
+        # AAB и AAC следуют за ZZ и AAA.
+        headers = [""] * 703 + [" 01.12.26", " 02.12.26"]
+        project = ["Example", "TRUE", "100", "", "70", "30"] + [""] * 697 + ["7", "11"]
+        get_values.return_value.execute.return_value = {"values": [headers, project]}
+
+        with patch("src.data_processor.datetime") as clock:
+            for day, expected in [(1, 7), (2, 11)]:
+                with self.subTest(day=day):
+                    clock.now.return_value = processor.moscow_tz.localize(datetime(2026, 12, day))
+                    result = processor.generate_secondary_report()
+                    self.assertTrue(result["success"])
+                    self.assertEqual(expected, result["projects"][0]["today_data"])
+                    get_values.assert_called_once_with(
+                        spreadsheetId=config.SECONDARY_SHEET["SPREADSHEET_ID"],
+                        range="'[учет данных] 2025'!1:227",
+                    )
+                    get_values.reset_mock()
 
     def test_reads_remaining_from_e_even_if_d_is_empty(self):
         moscow = pytz.timezone("Europe/Moscow")

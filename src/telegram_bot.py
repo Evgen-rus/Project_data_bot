@@ -31,7 +31,7 @@ class TelegramBot:
     async def cmd_start(self, message: Message):
         """Обработчик команды /start"""
         await message.answer(
-            "Выберите тип отчета:",
+            "Нажмите кнопку, чтобы получить отчёт за сегодня.",
             reply_markup=self.inline_kb
         )
 
@@ -51,7 +51,7 @@ class TelegramBot:
         )
 
     async def deliver_secondary_report(self, chat_id, result, notify_empty=False):
-        """Отправляет дополнительный отчёт в указанный чат.
+        """Отправляет ежедневный отчёт в указанный чат.
 
         rich — таблицы через sendRichMessage: основной отчёт и два предупреждения.
         legacy — прежний текст через sendMessage.
@@ -110,7 +110,7 @@ class TelegramBot:
         )
         report_date = result.get('report_date')
         if report_date is None:
-            report_date = datetime.now(pytz.timezone(config.REPORT_TIME['TIMEZONE'])).date()
+            report_date = datetime.now(pytz.timezone(config.REPORT_TIMEZONE)).date()
 
         if not grouped:
             logger.info("Rich report skipped: no projects with data for today")
@@ -185,7 +185,7 @@ class TelegramBot:
     async def set_commands(self):
         """Установка команд бота в меню"""
         commands = [
-            BotCommand(command="start", description="🔄 Открыть главное меню"),
+            BotCommand(command="start", description="Показать кнопку отчёта"),
             BotCommand(command="secondary", description="📊 Отчет за сегодня"),
         ]
         await self.bot.set_my_commands(commands)
